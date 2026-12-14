@@ -17,7 +17,7 @@ class EmbeddedData {
     return fromB64(s);
   }
 }
-const HEIGHT = { hi: 2048, lo: 480 };          // 和 tools/render_pages.py 一样
+const HEIGHT = import.meta.env?.MODE === 'android' ? { hi: 1536, lo: 320 } : { hi: 2048, lo: 480 };          // 和 tools/render_pages.py 一样
 const pad = (i) => String(i).padStart(3, '0');
 const flip = (src) => createImageBitmap(src, { imageOrientation: 'flipY' });
 
@@ -48,7 +48,7 @@ class Queue {
 }
 
 export class PdfSource {
-  constructor(bookId, pdf) { this.kind = 'pdf'; this.bookId = bookId; this.pdf = pdf; this.q = new Queue(); this.urls = new Map(); }
+  constructor(bookId, pdf) { this.kind = 'pdf'; this.bookId = bookId; this.cacheId = bookId; this.pdf = pdf; this.q = new Queue(); this.urls = new Map(); }
   static async open(bookId, data) {
     const pdfjs = (await import('./pdfEngine.js')).engine();          // pdf.js 很大，用到时才加载（见 pdfEngine.js）
     const files = OFFLINE
@@ -60,17 +60,21 @@ export class PdfSource {
   get pageCount() { return this.pdf.numPages; }
   _render(i, H) {
     return this.q.run(H > 1000 ? 0 : 1, async () => {
-      const page = await this.pdf.getPage(i + 1), v1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: H / v1.height });
-      const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
-      await page.render({ canvas: c, viewport: vp, background: '#ffffff' }).promise;
+      const page = await this.pdf.getPage(i + 1), v1 = page.getViewport({ scale: 1 });
+      // Some PDFs include a landscape foldout. Fit the complete spread inside the leaf.
+      const width = this.sheetAspect ? H * this.sheetAspect : H * v1.width / v1.height;
+      const vp = page.getViewport({ scale: Math.min(H / v1.height, width / v1.width) });
+      const c = document.createElement('canvas'); c.width = Math.round(width); c.height = H;
+      const transform = this.sheetAspect ? [1, 0, 0, 1, (width - vp.width) / 2, (H - vp.height) / 2] : undefined;
+      await page.render({ canvas: c, viewport: vp, transform, background: '#ffffff' }).promise;
       page.cleanup();
       return c;
     });
   }
   async image(kind, i) {
-    if (kind === 'lo') { const b = await getLo(this.bookId, i); if (b) return flip(b); }
+    if (kind === 'lo') { const b = await getLo(this.cacheId, i); if (b) return flip(b); }
     const c = await this._render(i, HEIGHT[kind]);
-    if (kind === 'lo') c.toBlob((b) => b && putLo(this.bookId, i, b), 'image/jpeg', 0.8);
+    if (kind === 'lo') c.toBlob((b) => b && putLo(this.cacheId, i, b), 'image/jpeg', 0.8);
     return flip(c);
   }
   async url(kind, i) {
@@ -143,11 +147,51 @@ const bundledPdf = (id) => new Promise((resolve) => {
   document.head.append(s);
 });
 
-/** 这本书用哪种书页：导入的 PDF（离线版：这台电脑上导入的 → 离线包里带的）→ 本地书页图片 → 占位页 */
+// Android 按需读取安装包中的单册 PDF。网页离线包仍用上面的内嵌脚本。
+const appPdfs = import.meta.env?.MODE === 'android' && typeof __LIVEBOOK_PDFS__ !== 'undefined'
+  ? __LIVEBOOK_PDFS__ : null;
+
+async function openAppPdf(id, entry) {
+  const response = await fetch(`/textbooks/${id}.pdf`);
+  if (!response.ok) throw new Error('内置教材读取失败');
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.length !== entry.bytes || String.fromCharCode(...bytes.subarray(0, 5)) !== '%PDF-') {
+    throw new Error('内置教材文件不完整');
+  }
+  const src = await PdfSource.open(id, bytes);
+  if (src.pageCount !== entry.pages) {
+    await src.pdf.loadingTask?.destroy();
+    throw new Error('内置教材页数不符');
+  }
+  // 低清页缓存和个人导入版本分开，更新内置 PDF 后也不会复用旧书页。
+  src.cacheId = `builtin:${id}:${entry.sha256}`;
+  src.bundled = true;
+  return src;
+}
+
+/** 导入的 PDF → 应用或离线包内置 PDF → 本地书页图片 → 占位页 */
 export async function createPageSource(content, manifest) {
+  const entry = appPdfs && /^[a-zA-Z0-9_-]+$/.test(content.id) && Object.prototype.hasOwnProperty.call(appPdfs, content.id)
+    ? appPdfs[content.id] : null;
   const rec = await getPdf(content.id);
   if (rec?.blob) {
-    try { return await PdfSource.open(content.id, await rec.blob.arrayBuffer()); } catch (e) { console.warn('导入的课本打不开，改用占位页', e); }
+    try {
+      const src = await PdfSource.open(content.id, await rec.blob.arrayBuffer());
+      if (entry) src.canRestoreBundled = true;
+      return src;
+    } catch (e) { console.warn('导入的课本打不开，尝试其他书页来源', e); }
+  }
+  if (entry) {
+    try {
+      const src = await openAppPdf(content.id, entry);
+      if (manifest.pageSize) src.sheetAspect = manifest.pageSize[0] / manifest.pageSize[1];
+      return src;
+    }
+    catch {
+      const fallback = new PlaceholderSource(content.base, manifest, content.spots);
+      fallback.bundledError = true;
+      return fallback;
+    }
   }
   if (OFFLINE) {
     const b = await bundledPdf(content.id);

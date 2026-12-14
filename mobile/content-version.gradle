@@ -1,0 +1,11 @@
+// Only used by apk:content. Preserve the application ID and debug signing identity.
+gradle.beforeProject { project ->
+    if (project.path == ':app') {
+        project.pluginManager.withPlugin('com.android.application') {
+            project.extensions.getByName('androidComponents').finalizeDsl { android ->
+                android.defaultConfig.versionCode = 2
+                android.defaultConfig.versionName = '1.1'
+            }
+        }
+    }
+}

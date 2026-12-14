@@ -17,7 +17,7 @@ import { viewport } from '../ui/viewport.js';
 import { feedbackButton, githubButton } from '../ui/community.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { getBook, bookList, bookHref, manifests, fileUrl, OFFLINE } from '../content/index.js';
+import { getBook, bookList, bookHref, manifests, fileUrl, OFFLINE, ANDROID_LITE } from '../content/index.js';
 import { offlineButton } from './offlinePack.js';
 import { FEATURES } from '../features.js';
 import { stamps, h } from '../ui/Panel.js';
@@ -32,6 +32,9 @@ import { ll2v } from '../lessons/kit/plates.js';
 import { ANCHORS } from '../lessons/kit/atlas.js';
 import reliefUrl from '../lessons/data/earth_relief.jpg';
 import nightUrl from '../lessons/data/earth_night.jpg';
+
+const AUTHOR = '德里克的 AI 教学实验室';
+if (ANDROID_LITE) document.documentElement.classList.add('android-lite');
 
 const BOOK_H = 0.6;                // 桌上的书高；书里那本书高 2（Book.js），拿到书桌中间时放大过去
 const LEAF_T = 0.0017;             // 书里每张纸的厚度（同 Book.js）：按页数有厚有薄
@@ -197,7 +200,7 @@ export async function bootHome(stage, { enterBook = null, enterWorld = null } = 
       last ? h('a', { class: 'note-card', href: bookHref(last.book) + (last.lesson ? `#live=${last.lesson}` : `#p=${last.page || 0}`) }, h('small', {}, '继续上次'), h('b', {}, last.title), h('span', {}, last.where)) : null,
       next ? h('a', { class: 'note-card next', href: next.href }, h('small', {}, last ? '接着学' : '从这里开始'), h('b', {}, next.title), h('span', {}, next.where)) : null),
     h('footer', { class: 'home-foot' }, backBtn),          // 摊开一科时的“‹ 全部科目”
-    homeLine([
+    ANDROID_LITE ? h('small', { class: 'home-line' }, AUTHOR) : homeLine([
       authorCard(),
       h('a', { class: 'home-link home-wechat', href: 'https://derekfuture.club/', target: '_blank', rel: 'noopener', title: '打开个人微信好友二维码' }, '联系我'),
       groupCard(),
@@ -270,7 +273,7 @@ export async function bootHome(stage, { enterBook = null, enterWorld = null } = 
   const slips = new Map();
   const slipOf = (g) => {
     let t = slips.get(g);
-    if (!t) { const u = g.userData, p = progress(u.id, manifests[u.id]); t = tag(`<b>${u.b.vol}</b><small>${p.where} · 活页 ${p.done}/${p.total}</small>`, 'desk-slip', () => openBook(u.id)); t.show(false); slips.set(g, t); }
+    if (!t) { const u = g.userData, p = progress(u.id, manifests[u.id]); t = tag(`<b>${u.b.vol}${manifests[u.id].included ? ' · 内置' : ''}</b><small>${p.where} · 活页 ${p.done}/${p.total}</small>`, 'desk-slip', () => openBook(u.id)); t.show(false); slips.set(g, t); }
     return t;
   };
 
@@ -935,7 +938,7 @@ function openOverview(books, manifests, subjects, pagesOk) {
           aspectRatio: `${x1 - x0} / ${y1 - y0}`,
         });
         return h('a', { class: 'ov-card', href: `${bookHref(bid)}#live=${s.lesson}` }, thumb,
-          h('b', {}, L.title), h('span', {}, `${L.fig} · 第 ${s.page - man.pageOffset} 页`), stamps.has(s.lesson) ? h('i', { class: 'ov-done' }, '已做') : null);
+          h('b', {}, L.title), h('span', {}, s.supplement ? '拓展课' : `${L.fig} · 第 ${s.page - man.pageOffset} 页`), stamps.has(s.lesson) ? h('i', { class: 'ov-done' }, '已做') : null);
       })));
     }
   };
@@ -985,7 +988,7 @@ function authorCard() {
       h('small', {}, '微信扫一扫，或在微信里长按识别')),
     h('button', { class: 'author-chip', 'aria-expanded': 'false', onclick: (e) => { e.stopPropagation(); toggle(); } },
       h('img', { src: fileUrl('/brand/gzh-avatar.jpg'), width: 30, height: 30, alt: '' }),
-      h('span', {}, h('b', {}, '德里克的 AI 教学实验室'), h('small', {}, '用 AI 做真实的教学实践，一起探索未来教育'))));
+      h('span', {}, h('b', {}, AUTHOR), h('small', {}, '用 AI 做真实的教学实践，一起探索未来教育'))));
   const toggle = (open = !card.classList.contains('open')) => {
     card.classList.toggle('open', open);
     card.querySelector('.author-chip').setAttribute('aria-expanded', String(open));

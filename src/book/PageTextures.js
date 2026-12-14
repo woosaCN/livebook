@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 
 // 每页两档贴图：低清（全部预载，翻页动画用）和高清（只给当前摊开的几页，最多留 MAX_HI 张）。
-const MAX_HI = 10;
+const android = import.meta.env?.MODE === 'android';
+const MAX_HI = android ? 6 : 10;
 
 export class PageTextures {
   constructor(source, count, renderer) {
@@ -41,15 +42,18 @@ export class PageTextures {
     const order = [...new Set([...first, ...Array.from({ length: this.count }, (_, i) => i)])];
     let done = 0;
     const firstSet = new Set(first);
+    // A short or damaged PDF must not keep Android's initial loading overlay open.
+    const waiting = new Set(first);
     const worker = async () => {
       while (order.length) {
         const i = order.shift();
         try { this.lo[i] = await this._load('lo', i); this._emit(i); } catch (e) { /* 缺页就用白纸 */ }
         done++;
-        onProgress?.(done / this.count, firstSet.size && [...firstSet].every((k) => this.lo[k]));
+        waiting.delete(i);
+        onProgress?.(done / this.count, android ? !waiting.size : firstSet.size && [...firstSet].every((k) => this.lo[k]));
       }
     };
-    await Promise.all(Array.from({ length: 6 }, worker));
+    await Promise.all(Array.from({ length: android ? 2 : 6 }, worker));
   }
 
   /** 请求高清页（当前摊开的页）。 */

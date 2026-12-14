@@ -11,7 +11,7 @@ import { LiveLayer } from './live/LiveLayer.js';
 import { World, worldBook } from './live/World.js';
 import { Panel, stamps, h } from './ui/Panel.js';
 import { updateTags } from './ui/tags.js';
-import { getBook, bookList, bookHref, shelfHref, currentBookId, manifests, fileUrl, OFFLINE } from './content/index.js';
+import { getBook, bookList, bookHref, shelfHref, currentBookId, manifests, manifestForSource, fileUrl, OFFLINE } from './content/index.js';
 import { bootHome } from './home/Home.js';
 import { bookmark, rememberLast } from './home/progress.js';
 import { bootGeoWorld } from './world/GeoWorld.js';
@@ -47,18 +47,20 @@ const BOOK_ID = currentBookId();
  * 这边的书先藏着，封面贴图好了再露出来，然后调 handoff()——书架那边把自己那本收走。两本书一模一样大、同一个位置，看不出换过。
  */
 async function bootBook(id, { stage = null, handoff = null } = {}) {
-  const content = getBook(id);
-  const manifest = manifests[content.id];
+  let content = getBook(id);
+  const initialManifest = manifests[content.id];
   $('#book-title').textContent = content.full;
   document.title = `活页课本 · ${content.full}`;
 
   stage ||= new Stage($('#c'));
-  const source = await createPageSource(content, manifest);
+  const source = await createPageSource(content, initialManifest);
+  const manifest = manifestForSource(content.id, source);
+  if (manifest !== initialManifest) content = getBook(content.id, manifest);
   const textures = new PageTextures(source, manifest.pageCount, stage.renderer);
   mountImport({ content, manifest, source });
   const book = new Book(stage, manifest, textures);
   if (handoff) book.group.visible = false;
-  const hotspots = new Hotspots(stage, book, content.spots);
+  const hotspots = new Hotspots(stage, book, content.spots.filter(s => !s.supplement));
   const panel = new Panel($('#panel'));
   const live = new LiveLayer({ bookView: () => bookShot(), stage, book, textures, hotspots, panel, content, onChange: (open) => {
     updateUI();
@@ -181,7 +183,7 @@ async function bootBook(id, { stage = null, handoff = null } = {}) {
     const off = manifest.pageOffset;
     if (kind === 'toc') {
       $('#drawer-title').textContent = '目录';
-      const livePages = new Map(content.spots.map((s) => [s.page, s]));
+      const livePages = new Map(content.spots.filter(s => !s.supplement).map((s) => [s.page, s]));
       for (const ch of manifest.chapters) {
         body.append(h('div', { class: 'toc-ch', onclick: () => { gotoPage(ch.page); drawer.hidden = true; } }, ch.title, h('span', {}, ch.page == null || ch.page - off < 1 ? '' : ch.page - off)));
         ch.sections.forEach((sec, k) => {
@@ -210,7 +212,7 @@ async function bootBook(id, { stage = null, handoff = null } = {}) {
         const got = stamps.has(s.lesson);
         body.append(h('div', { class: 'live-item', onclick: () => { drawer.hidden = true; world ? world.enter(s.lesson) : gotoPage(s.page, s); } },
           h('div', { class: `seal ${got ? 'got' : ''}` }, got ? '已做' : '未做'),
-          h('div', {}, h('h4', {}, info.title), h('p', {}, `${info.fig} · 第 ${s.page - off} 页 · ${info.sec}`))));
+          h('div', {}, h('h4', {}, info.title), h('p', {}, s.supplement ? `拓展课 · ${info.sec}` : `${info.fig} · 第 ${s.page - off} 页 · ${info.sec}`))));
       }
       body.append(h('p', { class: 'note', style: 'padding: 12px 20px' }, '每张活页：先预测，再动手，最后掀开课本上的结论对照，盖一个章（观察、探究、测量或推理）。'));
     }

@@ -22,7 +22,7 @@ const coverB64 = (f) => {
 
 export function offlineData(on, bookIds) {
   const readCatalog = () => JSON.parse(fs.readFileSync(booksPath, 'utf8'));
-  const allBooks = on ? readCatalog() : null;
+  const allBooks = on || bookIds != null ? readCatalog() : null;
   const ids = bookIds?.split(',').map((id) => id.trim()).filter(Boolean);
   if (ids && (!ids.length || ids.some((id) => !Object.keys(allBooks).includes(id)))) {
     throw new Error(`LB_OFFLINE_BOOKS 需指定有效的书 ID：${bookIds}`);

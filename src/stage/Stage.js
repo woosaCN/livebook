@@ -11,7 +11,7 @@ export class Stage {
   constructor(canvas) {
     this.canvas = canvas;
     const renderer = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true }));
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(devicePixelRatio, import.meta.env?.MODE === 'android' ? 1.5 : 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.localClippingEnabled = true;      // 烧瓶倒过来时，瓶里的水用一个水平的裁切面画出水面
     renderer.shadowMap.enabled = true;

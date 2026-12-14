@@ -28,6 +28,7 @@ export function feedbackButton(context = {}) {
   }, h('span', { html: context.lesson ? chat : pencil }), h('span', {}, context.lesson ? '反馈' : '反馈与建议'));
 }
 export function lessonCommunity(context) {
+  if (import.meta.env?.MODE === 'android') return h('div', { class: 'lesson-community', hidden: true });
   return h('div', {class:'lesson-community'},feedbackButton(context));
 }
 

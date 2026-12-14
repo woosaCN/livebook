@@ -1,0 +1,8 @@
+{
+  "appId": "app.livebook.lite",
+  "appName": "活页课本",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}

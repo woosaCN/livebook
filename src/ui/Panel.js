@@ -139,7 +139,7 @@ export class Panel {
     this.flap = h('div', { class: 'flap locked' }, this.flapFront, h('div', { class: 'flap-back' }, answer));
     this.answerEl = answer;
     const s3 = h('div', { class: 'p-step' },
-      h('div', { class: 'bar-title' }, explore ? '对照课本原文' : '课本上的结论'),
+      h('div', { class: 'bar-title' }, c.summary ? '互动小结' : explore ? '对照课本原文' : '课本上的结论'),
       h('div', { class: 'flap-wrap' }, this.flap));
 
     this.steps = [s1, s2, s3];

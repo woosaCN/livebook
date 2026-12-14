@@ -1413,3 +1413,9 @@ html.phone { touch-action: pan-x pan-y; overflow: hidden; }
 }
 .phone-scaled #drawer { right: max(16px, var(--safe-r)); bottom: max(16px, var(--safe-b)); }
 .phone-scaled #hud-pager { bottom: max(18px, var(--safe-b)); }
+
+/* 轻量版保留课内导航，隐藏需要联网的外部链接。 */
+.android-lite a[href^="https:" i],
+.android-lite a[href^="http:" i],
+.android-lite a[href^="//"],
+.android-lite .lesson-community[hidden] { display: none !important; }
