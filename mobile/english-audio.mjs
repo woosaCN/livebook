@@ -130,8 +130,8 @@ function patchLesson(code, lesson, index) {
   return code;
 }
 
-export function englishAudio(enabled = true) {
-  if (!enabled) return false;
+// Validate the same release, source hashes and timings for both delivery modes.
+export function readEnglishAudio() {
   const base = ['mobile', '.content', 'english'];
   const file = input([...base, 'index.json'], true);
   if (!file) return false;
@@ -140,7 +140,7 @@ export function englishAudio(enabled = true) {
   catch { fail('cannot read generated index'); }
   const lessons = new Set(visibleBooks.filter(book => book.id.startsWith('yingyu-')).flatMap(lessonsOf));
   if (!lessons.size || !sameKeys(manifest, [...lessons])) fail('regenerate audio for the current release');
-  const sources = new Map(), tracks = [], processed = new Set();
+  const sources = new Map(), tracks = [];
   for (const lesson of lessons) {
     if (!/^[A-Za-z0-9_-]+$/.test(lesson)) fail('invalid lesson identifier');
     const source = input(['src', 'lessons', lesson + '.js']);
@@ -161,11 +161,24 @@ export function englishAudio(enabled = true) {
       for (const name of [key, 'words_' + key]) {
         const filename = name + '.wav';
         const parts = [...base, lesson, filename];
-        checkWav(input(parts), index.durations[name]);
-        tracks.push({ parts, lesson, filename });
+        const source = input(parts);
+        checkWav(source, index.durations[name]);
+        tracks.push({ parts, lesson, filename, source });
       }
     }
   }
+  return { lessons, sources, manifest, tracks };
+}
+
+export function englishAudio(enabled = true, downloadable = false) {
+  if (!enabled) return false;
+  const catalog = readEnglishAudio();
+  if (!catalog) {
+    if (downloadable) fail('generate the audio index before building downloadable audio');
+    return false;
+  }
+  const { lessons, sources, manifest, tracks } = catalog;
+  const processed = new Set();
   return {
     name: 'livebook-android-english-audio',
     enforce: 'pre',
@@ -180,6 +193,11 @@ export function englishAudio(enabled = true) {
       if (!dir || processed.size !== lessons.size) fail('not all English lessons were bundled');
       const out = path.resolve(dir);
       if (fs.realpathSync.native(out) !== out) fail('unexpected output link');
+      if (downloadable) {
+        if (fs.lstatSync(path.join(out, 'voice'), { throwIfNoEntry: false })) fail('unexpected bundled voice directory');
+        console.log('Android English audio:', processed.size, 'lessons,', tracks.length, 'downloadable tracks.');
+        return;
+      }
       for (const { parts, lesson, filename } of tracks) {
         const folder = path.join(out, 'voice', lesson);
         for (const target of [path.dirname(folder), folder]) {

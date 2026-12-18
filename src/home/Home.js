@@ -17,7 +17,7 @@ import { viewport } from '../ui/viewport.js';
 import { feedbackButton, githubButton } from '../ui/community.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { getBook, bookList, bookHref, manifests, fileUrl, OFFLINE, ANDROID_LITE } from '../content/index.js';
+import { getBook, bookList, bookHref, manifests, fileUrl, OFFLINE, ANDROID_LITE, downloads } from '../content/index.js';
 import { offlineButton } from './offlinePack.js';
 import { FEATURES } from '../features.js';
 import { stamps, h } from '../ui/Panel.js';
@@ -200,7 +200,9 @@ export async function bootHome(stage, { enterBook = null, enterWorld = null } = 
       last ? h('a', { class: 'note-card', href: bookHref(last.book) + (last.lesson ? `#live=${last.lesson}` : `#p=${last.page || 0}`) }, h('small', {}, '继续上次'), h('b', {}, last.title), h('span', {}, last.where)) : null,
       next ? h('a', { class: 'note-card next', href: next.href }, h('small', {}, last ? '接着学' : '从这里开始'), h('b', {}, next.title), h('span', {}, next.where)) : null),
     h('footer', { class: 'home-foot' }, backBtn),          // 摊开一科时的“‹ 全部科目”
-    ANDROID_LITE ? h('small', { class: 'home-line' }, AUTHOR) : homeLine([
+    ANDROID_LITE ? h('small', { class: 'home-line' }, downloads
+      ? h('span', { class: 'lan-footer' }, h('button', { class: 'lan-open', onclick: () => downloads.open() }, '↓ 教材下载'), AUTHOR)
+      : AUTHOR) : homeLine([
       authorCard(),
       h('a', { class: 'home-link home-wechat', href: 'https://derekfuture.club/', target: '_blank', rel: 'noopener', title: '打开个人微信好友二维码' }, '联系我'),
       groupCard(),
@@ -273,7 +275,7 @@ export async function bootHome(stage, { enterBook = null, enterWorld = null } = 
   const slips = new Map();
   const slipOf = (g) => {
     let t = slips.get(g);
-    if (!t) { const u = g.userData, p = progress(u.id, manifests[u.id]); t = tag(`<b>${u.b.vol}${manifests[u.id].included ? ' · 内置' : ''}</b><small>${p.where} · 活页 ${p.done}/${p.total}</small>`, 'desk-slip', () => openBook(u.id)); t.show(false); slips.set(g, t); }
+    if (!t) { const u = g.userData, p = progress(u.id, manifests[u.id]); t = tag(`<b>${u.b.vol}${manifests[u.id].included ? ' · 内置' : downloads?.installed(u.id) ? ' · 已下载' : ''}</b><small>${p.where} · 活页 ${p.done}/${p.total}</small>`, 'desk-slip', () => openBook(u.id)); t.show(false); slips.set(g, t); }
     return t;
   };
 

@@ -34,8 +34,9 @@ export async function putPdf(bookId, rec) {
 }
 export async function removePdf(bookId) {
   await tx('pdf', 'readwrite', (s) => s.delete(bookId));
-  await tx('lo', 'readwrite', (s) => s.delete(IDBKeyRange.bound(`${bookId}/`, `${bookId}/￿`)));
+  await clearLo(bookId);
 }
+export const clearLo = (bookId) => tx('lo', 'readwrite', (s) => s.delete(IDBKeyRange.bound(`${bookId}/`, `${bookId}/￿`)));
 /** 缓存的低清页：JPEG Blob */
 export const getLo = (bookId, i) => tx('lo', 'readonly', (s) => s.get(`${bookId}/${i}`)).catch(() => null);
 export const putLo = (bookId, i, blob) => tx('lo', 'readwrite', (s) => s.put(blob, `${bookId}/${i}`)).catch(() => {});

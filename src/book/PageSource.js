@@ -6,7 +6,7 @@
 // 每种来源都提供：image(kind, i) → 上下翻转好的 ImageBitmap（给 three.js 贴图）；url(kind, i) → 图片地址（给界面里的截图用，没有就是 null）。
 import './pdfCompatibility.js';
 import { getPdf, getLo, putLo } from './pdfStore.js';
-import { OFFLINE, OFFLINE_DATA, fileUrl } from '../content/index.js';
+import { OFFLINE, OFFLINE_DATA, fileUrl, downloads } from '../content/index.js';
 
 const fromB64 = (s) => (Uint8Array.fromBase64 ? Uint8Array.fromBase64(s) : Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
 // 离线版：双击打开的网页不能从文件夹里读文件、起 worker，pdf.js 要的字库、解码器、worker 代码都打包在 HTML 里
@@ -152,7 +152,7 @@ const appPdfs = import.meta.env?.MODE === 'android' && typeof __LIVEBOOK_PDFS__ 
   ? __LIVEBOOK_PDFS__ : null;
 
 async function openAppPdf(id, entry) {
-  const response = await fetch(`/textbooks/${id}.pdf`);
+  const response = await fetch(entry.url ?? `/textbooks/${id}.pdf`);
   if (!response.ok) throw new Error('内置教材读取失败');
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.length !== entry.bytes || String.fromCharCode(...bytes.subarray(0, 5)) !== '%PDF-') {
@@ -166,18 +166,22 @@ async function openAppPdf(id, entry) {
   // 低清页缓存和个人导入版本分开，更新内置 PDF 后也不会复用旧书页。
   src.cacheId = `builtin:${id}:${entry.sha256}`;
   src.bundled = true;
+  src.downloaded = !!entry.url;
   return src;
 }
 
 /** 导入的 PDF → 应用或离线包内置 PDF → 本地书页图片 → 占位页 */
 export async function createPageSource(content, manifest) {
   const entry = appPdfs && /^[a-zA-Z0-9_-]+$/.test(content.id) && Object.prototype.hasOwnProperty.call(appPdfs, content.id)
-    ? appPdfs[content.id] : null;
+    ? appPdfs[content.id] : downloads?.pdf(content.id);
   const rec = await getPdf(content.id);
   if (rec?.blob) {
     try {
       const src = await PdfSource.open(content.id, await rec.blob.arrayBuffer());
-      if (entry) src.canRestoreBundled = true;
+      if (entry) {
+        src.canRestoreBundled = true;
+        src.canRestoreDownload = !!entry.url;
+      }
       return src;
     } catch (e) { console.warn('导入的课本打不开，尝试其他书页来源', e); }
   }

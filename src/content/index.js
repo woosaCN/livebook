@@ -11,6 +11,17 @@ for (const [id, entry] of Object.entries(included)) {
   manifests[id] = { ...baseManifests[id], ...entry.layout, included: true };
 }
 
+// Only the Android LAN entry installs this adapter, before the shelf or reader starts.
+export let downloads = null;
+export function attachDownloads(adapter) {
+  downloads = adapter;
+  for (const { id, kind } of adapter.items) {
+    if (kind !== 'pdf') continue;
+    const entry = adapter.pdf(id);
+    manifests[id] = entry ? { ...baseManifests[id], ...entry.layout, downloaded: true } : baseManifests[id];
+  }
+}
+
 // An existing personal import may still be the catalog's original printing.
 export function manifestForSource(id, source) {
   const manifest = manifests[id];
@@ -31,7 +42,7 @@ export const OFFLINE = !!OFF;
 export const OFFLINE_DATA = OFF;
 export const ANDROID_LITE = import.meta.env.MODE === 'android';
 /** 网站上的文件地址（封面、作者小签的图）；离线版换成打包好的那份 */
-export const fileUrl = (p) => OFF?.files[p] ?? p;
+export const fileUrl = (p) => downloads?.voice(p) ?? OFF?.files[p] ?? p;
 
 // 显示用的书名，前面带版本：“人教版 物理 八年级下册”（以后有别的版本也分得清）
 const fullTitle = (b) => `${b.publisher || '人教版'} ${b.title}`;

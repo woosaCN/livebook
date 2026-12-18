@@ -16,6 +16,8 @@
     "stage:books": "python3 -I -S mobile/stage_books.py",
     "build:content": "npm run stage:books && node mobile/build.mjs --content",
     "apk:content": "npm run build:content && node mobile/package-apk.mjs --content",
+    "build:lan": "npm run stage:books && node mobile/build.mjs --lan",
+    "apk:lan": "npm run build:lan && node mobile/package-apk.mjs --lan",
     "test:android": "node --test mobile/*.test.mjs",
     "preview": "vite preview"
   },
