@@ -15,6 +15,8 @@ export function handleBack(doc, current, minimize) {
   if (pdf && pdf.getClientRects().length) return find('#btn-import')?.click();
   const drawer = find('#drawer:not([hidden]) [data-close]');
   if (drawer) return drawer.click();
+  const review = find('#review .review-back');
+  if (review) return (find('#review .review-directory-toggle[aria-expanded="true"]') ?? review).click();
 
   const home = find('#home');
   if (home) {

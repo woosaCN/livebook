@@ -1197,6 +1197,9 @@ body.geo-in-go :is(.geo-lens-hint, .geo-credit) { --in: 1.15s; }
   .hud-actions { gap: 5px; flex-wrap: nowrap; }
   .chip { padding: 6px 9px; font-size: 12px; white-space: nowrap; }
   #btn-import { display: none; }
+  #hud-top[data-review-return] .brand { min-width: 0; flex-direction: column; gap: 3px; }
+  #hud-top[data-review-return] .brand > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #hud-top[data-review-return] .hud-actions { flex-shrink: 0; }
 }
 
 /* 首页左下角一行浅色小字（作者 2026-11-10：各种按钮太乱）：作者小签 · 反馈与建议 · GitHub · 下载离线版；活页总览在右上搜索框下面；摊开一科时的“‹ 全部科目”在右下 */

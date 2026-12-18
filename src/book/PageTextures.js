@@ -41,8 +41,7 @@ export class PageTextures {
   async preload(first = [], onProgress) {
     const order = [...new Set([...first, ...Array.from({ length: this.count }, (_, i) => i)])];
     let done = 0;
-    const firstSet = new Set(first);
-    // A short or damaged PDF must not keep Android's initial loading overlay open.
+    // 首批页全部尝试后即可打开，缺失的贴图由 get() 返回白纸。
     const waiting = new Set(first);
     const worker = async () => {
       while (order.length) {
@@ -50,7 +49,7 @@ export class PageTextures {
         try { this.lo[i] = await this._load('lo', i); this._emit(i); } catch (e) { /* 缺页就用白纸 */ }
         done++;
         waiting.delete(i);
-        onProgress?.(done / this.count, android ? !waiting.size : firstSet.size && [...firstSet].every((k) => this.lo[k]));
+        onProgress?.(done / this.count, !waiting.size);
       }
     };
     await Promise.all(Array.from({ length: android ? 2 : 6 }, worker));

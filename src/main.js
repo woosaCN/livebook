@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Stage } from './stage/Stage.js';
 import { PageTextures } from './book/PageTextures.js';
 import { createPageSource } from './book/PageSource.js';
+import { findBookSection } from './book/sections.js';
 import { mountImport } from './book/importPdf.js';
 import { Book } from './book/Book.js';
 import { Hotspots } from './book/Hotspots.js';
@@ -13,6 +14,7 @@ import { Panel, stamps, h } from './ui/Panel.js';
 import { updateTags } from './ui/tags.js';
 import { getBook, bookList, bookHref, shelfHref, currentBookId, manifests, manifestForSource, fileUrl, OFFLINE } from './content/index.js';
 import { bootHome } from './home/Home.js';
+import { reviewReturnHref } from './math-review/routes.js';
 import { bookmark, rememberLast } from './home/progress.js';
 import { bootGeoWorld } from './world/GeoWorld.js';
 import { helpButton, firstLesson, firstStamp } from './ui/tips.js';
@@ -20,6 +22,7 @@ import { helpButton, firstLesson, firstStamp } from './ui/tips.js';
 const $ = (s) => document.querySelector(s);
 
 const params = new URLSearchParams(location.search);
+const reviewMath = params.get('review') === 'math';
 
 if (OFFLINE) {
   // 有活页会直接用 TextureLoader 读取开发环境的教材页图。离线包没带的页图用空数据触发活页已有的回退。
@@ -40,7 +43,7 @@ addEventListener('vite:preloadError', (e) => {
   if (id) history.replaceState(null, '', `${location.pathname}${location.search}#live=${encodeURIComponent(id)}`);
   location.reload();
 });
-const BOOK_ID = currentBookId();
+const BOOK_ID = reviewMath ? null : currentBookId();
 
 /**
  * 打开一本书。从书架上拿书进来时不重新加载页面：沿用同一个舞台（stage），书架那本书已经放大落在书桌上、镜头也已经就位；
@@ -55,6 +58,8 @@ async function bootBook(id, { stage = null, handoff = null } = {}) {
   stage ||= new Stage($('#c'));
   const source = await createPageSource(content, initialManifest);
   const manifest = manifestForSource(content.id, source);
+  const hashPage = (query) => findBookSection(manifest, query.get('section'))?.section.page
+    ?? (query.has('p') ? Number(query.get('p')) : undefined);
   if (manifest !== initialManifest) content = getBook(content.id, manifest);
   const textures = new PageTextures(source, manifest.pageCount, stage.renderer);
   mountImport({ content, manifest, source });
@@ -97,7 +102,8 @@ async function bootBook(id, { stage = null, handoff = null } = {}) {
   // 没有原书页（占位页）时，不停在封面：直接翻开一张活页（有书签就翻开书签那里或之后的第一张，没有就第一张）
   const spotsInOrder = [...content.spots].sort((a, b) => a.page - b.page);
   const autoSpot = source.kind === 'placeholder' && !world ? (spotsInOrder.find((x) => x.page >= (bookmark.get(content.id) ?? 0)) || spotsInOrder[0]) : null;          // 地理的地球主探索：打开就是地球目录，不自动翻开活页
-  const startPage = q0.has('live') ? content.spots.find((x) => x.lesson === q0.get('live'))?.page : q0.has('p') ? Number(q0.get('p')) : autoSpot ? autoSpot.page : world ? 3 : bookmark.get(content.id);
+  const startPage = q0.has('live') ? content.spots.find((x) => x.lesson === q0.get('live'))?.page
+    : hashPage(q0) ?? autoSpot?.page ?? (world ? 3 : bookmark.get(content.id));
   const firstPages = [...new Set([0, 1, 2, 3, 4, ...(startPage != null ? book.turnPages(book.leafForPage(startPage), 0) : [])])];
   if (startPage != null) textures.want(book.turnPages(book.leafForPage(startPage), 0).slice(-2));          // 目的地那个跨页的高清图也先要
   if (world && q0.get('via') === 'block') world.preloadBlock(q0.get('place'));          // 从地理世界切出一块地形进来：那块地形的高程和影像（浏览器里已经有了）先解开，和书页一起准备
@@ -223,11 +229,21 @@ async function bootBook(id, { stage = null, handoff = null } = {}) {
   // 回到书架：先合上书（开着活页就先收起），镜头回到合上的样子；把这一帧留给书架那边，换页面时先盖着，那边画好了再揭开——这本书接着从书桌上放回架上
   // 地理书回到地理世界（书圈里这本书转到正前方）：一样先合上书，那边接着这一帧把书升回书圈
   const toWorld = content.id.startsWith('dili-');
-  if (toWorld) { $('#btn-shelf').textContent = '‹ 地理世界'; $('#btn-shelf').title = '回到地理世界：所有地理课本和那颗地球'; }
+  const shelfButton = $('#btn-shelf');
+  const returnToReview = reviewReturnHref(shelfHref(), params);
+  if (returnToReview) {
+    shelfButton.textContent = '‹ 返回错题活页';
+    shelfButton.title = '回到刚才的小题继续重做';
+    $('#hud-top').setAttribute('data-review-return', '');
+  } else if (toWorld) {
+    shelfButton.textContent = '‹ 地理世界';
+    shelfButton.title = '回到地理世界：所有地理课本和那颗地球';
+  }
   let toShelf = false;
-  $('#btn-shelf').onclick = () => {
+  shelfButton.onclick = () => {
     if (toShelf) return;
     toShelf = true;
+    if (returnToReview) { location.replace(returnToReview); return; }
     drawer.hidden = true; hideHint();
     document.body.classList.add('shelf-leave');
     if (live.isOpen) live.close();
@@ -460,18 +476,19 @@ async function bootBook(id, { stage = null, handoff = null } = {}) {
   let hintTimer = setTimeout(hideHint, 14000);
   function hideHint() { clearTimeout(hintTimer); $('#hint').classList.add('gone'); }
 
-  // ---------- 深链接：#p=23 翻到 PDF 第 23 页，#live=lever 直接打开实验 ----------
+  // ---------- 深链接：#section 按节名定位，#p 按 PDF 页定位，#live 打开活页 ----------
   function handleHash() {
     const q = new URLSearchParams(location.hash.slice(1));
     if (snapHold && !(world && q.get('live'))) { const t = snapHold; snapHold = 0; setTimeout(handleHash, t * 1000); return; }          // 上一页最后一帧还盖着：淡出完了再翻书（地球主探索的活页自己等，先把角上的地球摆好）
+    const page = hashPage(q);
     if (world) {          // 地球主探索：#live=front 直接进那张活页；别的都从地球目录开始
       hideHint();
       const id = q.get('live');
       if (id && content.lessons[id]) { const pn = q.has('place') ? world.items?.find((x) => x.id === id)?.anchor.pins?.find((x) => x.place === q.get('place') || x.name === q.get('place')) : null; const hold = snapHold; snapHold = 0; return world.enter(id, { quick: true, pn, hold }); }          // &place=cb：从地理世界的哪一面旗进来
-      if (q.has('p')) { const pg = Number(q.get('p')); return world.state === 'off' ? world.start().then(() => book.turnTo(book.leafForPage(pg))) : book.turnTo(book.leafForPage(pg)); }
+      if (page != null) return world.state === 'off' ? world.start().then(() => book.turnTo(book.leafForPage(page))) : book.turnTo(book.leafForPage(page));
       return world.start();
     }
-    if (!q.has('live') && !q.has('p')) {      // 没指定：翻到上次的书签页（没有原书页时直接翻开活页）
+    if (!q.has('live') && page == null) {      // 没指定：翻到上次的书签页（没有原书页时直接翻开活页）
       if (autoSpot) { hideHint(); setTimeout(() => gotoPage(autoSpot.page, autoSpot), 420); return; }
       const bm = bookmark.get(content.id);
       if (bm) { hideHint(); setTimeout(() => gotoPage(bm), 420); }
@@ -481,7 +498,7 @@ async function bootBook(id, { stage = null, handoff = null } = {}) {
       const s = content.spots.find((x) => x.lesson === q.get('live'));
       if (s) { hideHint(); return gotoPage(s.page, s); }
     }
-    if (q.has('p')) { hideHint(); gotoPage(Number(q.get('p'))); }
+    if (page != null) { hideHint(); gotoPage(page); }
   }
   addEventListener('hashchange', handleHash);
 
@@ -489,15 +506,21 @@ async function bootBook(id, { stage = null, handoff = null } = {}) {
 }
 
 // 从书架拿书进来以后（地址栏已经切到教材路径），按浏览器的“后退”：回到书架（重新加载）
-addEventListener('popstate', () => location.reload());
+if (!reviewMath) addEventListener('popstate', () => location.reload());
 
 
 // ?subject=dili：地理世界（一颗地球，所有地理课本围成一圈在它下面；src/world/GeoWorld.js）
-const start = params.get('subject') === 'dili' ? bootGeoWorld(new Stage($('#c')), { focus: params.get('focus') }) : BOOK_ID ? bootBook(BOOK_ID) : (() => {
+async function start() {
+  if (reviewMath) {
+    const { bootReview } = await import('./math-review/Review.js');
+    return bootReview(shelfHref());
+  }
+  if (params.get('subject') === 'dili') return bootGeoWorld(new Stage($('#c')), { focus: params.get('focus') });
+  if (BOOK_ID) return bootBook(BOOK_ID);
   const stage = new Stage($('#c'));
   return bootHome(stage, { enterBook: (id, handoff) => bootBook(id, { stage, handoff }), enterWorld: (focus, opts) => bootGeoWorld(stage, { focus, ...opts }) });
-})();
-start.catch((err) => {
+}
+start().catch((err) => {
   console.error(err);
   if (window.__lbFail) window.__lbFail(null, err?.message || String(err));          // 打不开时的说明卡（index.html）
   else $('.loader-msg').textContent = '加载失败：' + err.message;

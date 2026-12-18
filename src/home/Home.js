@@ -17,7 +17,7 @@ import { viewport } from '../ui/viewport.js';
 import { feedbackButton, githubButton } from '../ui/community.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { getBook, bookList, bookHref, manifests, fileUrl, OFFLINE, ANDROID_LITE, downloads } from '../content/index.js';
+import { getBook, bookList, bookHref, shelfHref, manifests, fileUrl, OFFLINE, ANDROID_LITE, downloads } from '../content/index.js';
 import { offlineButton } from './offlinePack.js';
 import { FEATURES } from '../features.js';
 import { stamps, h } from '../ui/Panel.js';
@@ -191,15 +191,18 @@ export async function bootHome(stage, { enterBook = null, enterWorld = null } = 
   const last = books.some((b) => b.id === saved?.book) ? saved : null;
   const next = nextLesson(books, last);
   const backBtn = h('button', { class: 'paper-btn', hidden: true, onclick: () => closeFan() }, '‹ 全部科目');
+  const reviewLink = h('a', { class: 'paper-btn home-review', href: `${shelfHref()}?review=math`, hidden: true }, '初三数学 · 错题活页');
+  const singleMathReview = mathSlot >= 0 && subjects.filter((s) => s.name === '数学').every((s) => s.books.length === 1)
+    ? h('a', { class: 'home-link home-overview', href: reviewLink.href }, '初三数学 · 错题活页') : null;
   const ui = h('div', { id: 'home' },
     h('header', { class: 'home-top' },
       h('div', { class: 'home-brand' }, h('b', {}, '活页课本'), h('span', {}, '纸上得来，不再浅')),
       h('div', { class: 'home-find' }, searchBox(books, manifests),          // 找内容的放一起：搜索框，下面是活页总览
-        h('button', { class: 'home-link home-overview', onclick: () => openOverview(books, manifests, subjects, pagesOk) }, '⊞ 活页总览'))),
+        h('button', { class: 'home-link home-overview', onclick: () => openOverview(books, manifests, subjects, pagesOk) }, '⊞ 活页总览'), singleMathReview)),
     h('section', { class: 'home-notes' },
       last ? h('a', { class: 'note-card', href: bookHref(last.book) + (last.lesson ? `#live=${last.lesson}` : `#p=${last.page || 0}`) }, h('small', {}, '继续上次'), h('b', {}, last.title), h('span', {}, last.where)) : null,
       next ? h('a', { class: 'note-card next', href: next.href }, h('small', {}, last ? '接着学' : '从这里开始'), h('b', {}, next.title), h('span', {}, next.where)) : null),
-    h('footer', { class: 'home-foot' }, backBtn),          // 摊开一科时的“‹ 全部科目”
+    h('footer', { class: 'home-foot' }, backBtn, reviewLink),
     ANDROID_LITE ? h('small', { class: 'home-line' }, downloads
       ? h('span', { class: 'lan-footer' }, h('button', { class: 'lan-open', onclick: () => downloads.open() }, '↓ 教材下载'), AUTHOR)
       : AUTHOR) : homeLine([
@@ -283,13 +286,13 @@ export async function bootHome(stage, { enterBook = null, enterWorld = null } = 
   function openFan(s) {
     if (open === s || leaving) return;
     if (open) closeFan(true);
-    open = s; backBtn.hidden = false;
+    open = s; backBtn.hidden = false; reviewLink.hidden = s.name !== '数学';
     for (const g of items) if (g.userData.s === s) { move(g, fanPose(g), 'tofan'); g.userData.hiCover(); }          // 摊开来看得大：换高清封面
     fanShot(s); mood.focus(fanCenter(s));
   }
   function closeFan(quick = false) {
     const s = open; if (!s) return;
-    open = null; backBtn.hidden = true; hoverB = null;
+    open = null; backBtn.hidden = true; reviewLink.hidden = true; hoverB = null;
     for (const g of items) if (g.userData.s === s) { move(g, stackPose(g), 'tostack'); slipOf(g).show(false); }
     if (!quick) { homeShot(); mood.focus(null); }
   }
@@ -403,7 +406,7 @@ export async function bootHome(stage, { enterBook = null, enterWorld = null } = 
       window.__dropSnap?.();
       setTimeout(() => { moodT = 1; moodRate = 1 / 1.6; }, 340);
       setTimeout(() => {          // 盖着的截图淡出完了再动（不然有一两帧重影）
-        if (s.books.length > 1) { open = s; backBtn.hidden = false; move(ret, fanPose(ret), 'back'); for (const g of items) if (g.userData.s === s && g !== ret) { move(g, fanPose(g), 'tofan'); g.userData.hiCover(); } fanShot(s); mood.focus(fanCenter(s)); }
+        if (s.books.length > 1) { open = s; backBtn.hidden = false; reviewLink.hidden = s.name !== '数学'; move(ret, fanPose(ret), 'back'); for (const g of items) if (g.userData.s === s && g !== ret) { move(g, fanPose(g), 'tofan'); g.userData.hiCover(); } fanShot(s); mood.focus(fanCenter(s)); }
         else { move(ret, stackPose(ret), 'back'); homeShot(); }
       }, 340);
       setTimeout(() => ui.classList.remove('leaving'), 1000);
